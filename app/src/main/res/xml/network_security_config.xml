@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The API runs over plain HTTP on the factory LAN and its address is typed in Settings,
+     so cleartext cannot be limited to a fixed domain. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
