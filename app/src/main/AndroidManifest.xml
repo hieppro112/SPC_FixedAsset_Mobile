@@ -3,6 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- CSV export to Download on Android 6-9; MediaStore needs no permission from Android 10 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <application
         android:allowBackup="true"
@@ -25,6 +29,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".ui.ScanActivity" />
+        <activity android:name=".ui.HistoryActivity" />
+        <activity android:name=".ui.SessionDetailActivity" />
         <activity
             android:name=".ui.SettingsActivity"
             android:windowSoftInputMode="adjustResize" />

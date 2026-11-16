@@ -59,4 +59,19 @@
     <string name="completed">Hoàn thành: đã quét đủ máy</string>
     <string name="saved">Đã lưu kết quả</string>
     <string name="area_load_failed">Chưa tải được danh sách máy của %1$s, sẽ thử lại…</string>
+
+    <!-- History / detail -->
+    <string name="history_empty">Chưa có phiên nào.</string>
+    <string name="status_completed">Hoàn thành</string>
+    <string name="status_incomplete">Thiếu</string>
+    <string name="history_row">%1$s · %2$s</string>
+    <string name="history_row_sub">%1$d / %2$d · %3$s · %4$s</string>
+    <string name="areas_count">%1$d khu vực</string>
+    <string name="export_csv">Xuất CSV</string>
+    <string name="export_all">Xuất tất cả</string>
+    <string name="exported">Đã lưu: Download/%1$s</string>
+    <string name="export_failed">Không xuất được CSV: %1$s</string>
+    <string name="misplaced_title">Máy sai khu vực (%1$d)</string>
+    <string name="misplaced_row">%1$s · thuộc %2$s · %3$s</string>
+    <string name="detail_title">Phiên #%1$d · %2$s</string>
 </resources>

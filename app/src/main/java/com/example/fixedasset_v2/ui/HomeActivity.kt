@@ -58,6 +58,7 @@ class HomeActivity : AppCompatActivity() {
         b.btnStartFree.setOnClickListener { startFree() }
         b.btnResume.setOnClickListener { ScanActivity.resume(this) }
         b.btnSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
+        b.btnHistory.setOnClickListener { startActivity(Intent(this, HistoryActivity::class.java)) }
         b.btnRetry.setOnClickListener { refresh() }
         showModeViews()
     }

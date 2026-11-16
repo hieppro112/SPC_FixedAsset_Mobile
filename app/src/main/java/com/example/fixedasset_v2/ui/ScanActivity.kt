@@ -129,6 +129,7 @@ class ScanActivity : AppCompatActivity() {
             is ScanViewModel.Effect.Done -> {
                 stopScan()
                 Toast.makeText(this, if (e.completed) R.string.completed else R.string.saved, Toast.LENGTH_LONG).show()
+                SessionDetailActivity.open(this, e.sessionId)
                 finish()
             }
             ScanViewModel.Effect.Cancelled -> {
