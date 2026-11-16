@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- Brand -->
+    <color name="brand">#1565C0</color>
+    <color name="brand_dark">#0D47A1</color>
+    <color name="brand_light">#E3F0FF</color>
+    <color name="on_brand_soft">#CCE0FF</color>
+
+    <!-- Surfaces & text -->
+    <color name="screen_bg">#F2F4F8</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="divider">#E5E7EB</color>
+    <color name="text_primary">#1F2937</color>
+    <color name="text_secondary">#6B7280</color>
+
+    <!-- Machine status -->
+    <color name="status_ok">#2E7D32</color>
+    <color name="status_ok_bg">#E8F5E9</color>
+    <color name="status_missing">#EF6C00</color>
+    <color name="status_missing_bg">#FFF3E0</color>
+    <color name="status_unknown">#616161</color>
+    <color name="status_unknown_bg">#EEEEEE</color>
+</resources>
