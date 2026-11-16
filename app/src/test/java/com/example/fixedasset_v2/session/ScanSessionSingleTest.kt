@@ -66,6 +66,16 @@ class ScanSessionSingleTest {
     }
 
     @Test
+    fun firstTagArea_listedForRetryUntilAdded() {
+        val s = ScanSession(Mode.SINGLE, TAGS, lockedArea = null, clock = clock)
+
+        s.onEpc(T1)
+        assertEquals(listOf(A), s.retryNeedArea())
+        s.addArea(A, MACHINES_A)
+        assertTrue(s.retryNeedArea().isEmpty())
+    }
+
+    @Test
     fun unknownEpc_ignored() {
         val s = ScanSession(Mode.SINGLE, TAGS, lockedArea = null, clock = clock)
 

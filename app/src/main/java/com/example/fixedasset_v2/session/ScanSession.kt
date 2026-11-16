@@ -20,6 +20,7 @@ class ScanSession(
 
     // Known EPCs read so far; replayed when their area is added later.
     private val seenEpcs = HashSet<String>()
+    private val pendingAreas = LinkedHashSet<AreaKey>()
 
     var lockedArea: AreaKey? = lockedArea
         private set
@@ -35,15 +36,25 @@ class ScanSession(
         val tag = tagsByEpc[epc] ?: return ScanEvent.Ignored
         return when (mode) {
             Mode.SINGLE -> onSingle(epc, tag)
-            Mode.MULTI -> TODO("multi-area mode")
+            Mode.MULTI -> onMulti(epc, tag)
         }
     }
+
+    private fun onMulti(epc: String, tag: TagInfo): ScanEvent {
+        if (tag.area in areaStates) return mark(tag)
+        seenEpcs.add(epc)
+        return if (pendingAreas.add(tag.area)) ScanEvent.NeedArea(tag.area) else ScanEvent.Ignored
+    }
+
+    /** Areas that were requested by NeedArea but never added (e.g. the load failed). */
+    fun retryNeedArea(): List<AreaKey> = pendingAreas.toList()
 
     private fun onSingle(epc: String, tag: TagInfo): ScanEvent {
         val locked = lockedArea
         if (locked == null) {
             lockedArea = tag.area
             seenEpcs.add(epc)
+            pendingAreas.add(tag.area)
             return ScanEvent.NeedArea(tag.area)
         }
         if (tag.area != locked) {
@@ -65,6 +76,7 @@ class ScanSession(
             items[m.machineCode] = ItemStatus(m, state, null)
         }
         areaStates[area] = AreaState(clock(), items)
+        pendingAreas.remove(area)
 
         var result: ScanEvent = ScanEvent.Ignored
         for (epc in seenEpcs) {
@@ -86,7 +98,7 @@ class ScanSession(
 
     fun isComplete(): Boolean = when (mode) {
         Mode.SINGLE -> areas.firstOrNull { it.area == lockedArea }?.isComplete == true
-        Mode.MULTI -> TODO("multi-area mode")
+        Mode.MULTI -> areaStates.isNotEmpty() && areas.all { it.isComplete }
     }
 
     companion object {
