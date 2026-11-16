@@ -12,7 +12,7 @@ class ScanSession(
 ) {
     private val tagsByEpc: Map<String, TagInfo> = tags.associateBy { normalizeEpc(it.codeRfid) }
 
-    // machineCode -> status, in the order the API returned them
+    // machineKey(machineCode) -> status, in the order the API returned them
     private class AreaState(val addedAt: Long, val items: LinkedHashMap<String, ItemStatus>)
 
     private val areaStates = LinkedHashMap<AreaKey, AreaState>()
@@ -21,6 +21,7 @@ class ScanSession(
     // Known EPCs read so far; replayed when their area is added later.
     private val seenEpcs = HashSet<String>()
     private val pendingAreas = LinkedHashSet<AreaKey>()
+    private var closed = false
 
     var lockedArea: AreaKey? = lockedArea
         private set
@@ -32,6 +33,7 @@ class ScanSession(
         get() = misplacedByEpc.values.toList()
 
     fun onEpc(raw: String): ScanEvent {
+        if (closed) return ScanEvent.Ignored
         val epc = normalizeEpc(raw)
         val tag = tagsByEpc[epc] ?: return ScanEvent.Ignored
         return when (mode) {
@@ -44,6 +46,18 @@ class ScanSession(
         if (tag.area in areaStates) return mark(tag)
         seenEpcs.add(epc)
         return if (pendingAreas.add(tag.area)) ScanEvent.NeedArea(tag.area) else ScanEvent.Ignored
+    }
+
+    /** True while an area the session depends on has no machine list yet (Finish would hide missing machines). */
+    fun awaitingAreas(): Boolean {
+        if (pendingAreas.isNotEmpty()) return true
+        val locked = lockedArea
+        return mode == Mode.SINGLE && locked != null && locked !in areaStates
+    }
+
+    /** After Finish/Cancel: further reads and late area loads no longer change the session. */
+    fun close() {
+        closed = true
     }
 
     /** Areas that were requested by NeedArea but never added (e.g. the load failed). */
@@ -69,11 +83,11 @@ class ScanSession(
 
     /** Adds an area's machine list and applies EPCs already read for it. */
     fun addArea(area: AreaKey, machines: List<Machine>): ScanEvent {
-        if (area in areaStates) return ScanEvent.Ignored
+        if (closed || area in areaStates) return ScanEvent.Ignored
         val items = LinkedHashMap<String, ItemStatus>()
         for (m in machines) {
             val state = if (m.codeRfid.isNullOrBlank()) ItemState.NO_TAG else ItemState.NOT_SCANNED
-            items[m.machineCode] = ItemStatus(m, state, null)
+            items[machineKey(m.machineCode)] = ItemStatus(m, state, null)
         }
         areaStates[area] = AreaState(clock(), items)
         pendingAreas.remove(area)
@@ -88,12 +102,13 @@ class ScanSession(
 
     private fun mark(tag: TagInfo): ScanEvent {
         val st = areaStates[tag.area] ?: return ScanEvent.Ignored
-        val item = st.items[tag.machineCode]
+        val key = machineKey(tag.machineCode)
+        val item = st.items[key]
         // NO_TAG items stay missing: the area list is the snapshot the user is checking against.
         if (item == null || item.state != ItemState.NOT_SCANNED) return ScanEvent.Ignored
-        st.items[tag.machineCode] = item.copy(state = ItemState.SCANNED, scannedAt = clock())
+        st.items[key] = item.copy(state = ItemState.SCANNED, scannedAt = clock())
         if (mode == Mode.SINGLE && isComplete()) return ScanEvent.Completed
-        return ScanEvent.Marked(tag.area, tag.machineCode)
+        return ScanEvent.Marked(tag.area, item.machine.machineCode)
     }
 
     fun isComplete(): Boolean = when (mode) {
@@ -102,6 +117,9 @@ class ScanSession(
     }
 
     companion object {
+        // SQL Server joins ignore case and trailing spaces; match the same way here.
+        private fun machineKey(code: String) = code.trim().uppercase()
+
         /** Rebuilds a session saved on the device (spec: an open session survives restarts). */
         fun restore(
             mode: Mode,
@@ -113,7 +131,7 @@ class ScanSession(
         ): ScanSession {
             val s = ScanSession(mode, tags, lockedArea, clock)
             for (a in areas) {
-                s.areaStates[a.area] = AreaState(a.addedAt, LinkedHashMap(a.items.associateBy { it.machine.machineCode }))
+                s.areaStates[a.area] = AreaState(a.addedAt, LinkedHashMap(a.items.associateBy { machineKey(it.machine.machineCode) }))
             }
             for (m in misplaced) s.misplacedByEpc[normalizeEpc(m.codeRfid)] = m
             return s

@@ -97,7 +97,7 @@ class ScanActivity : AppCompatActivity() {
         }
         b.btnScan.isEnabled = reader.isReady && s.ready
         b.btnScan.setText(if (reader.isScanning) R.string.stop_scan else R.string.start_scan)
-        b.btnFinish.isEnabled = s.ready
+        b.btnFinish.isEnabled = s.ready && !s.awaiting
         b.btnCancel.isEnabled = s.ready
 
         if (s.areas !== shownAreas) {
@@ -140,7 +140,18 @@ class ScanActivity : AppCompatActivity() {
     }
 
     private fun confirmFinish() {
-        val missing = vm.state.value.missing
+        val s = vm.state.value
+        if (s.awaiting) return
+        // Nothing to report yet: saving would put an empty 0/0 session in the history.
+        if (s.areas.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setMessage(R.string.confirm_cancel_empty)
+                .setPositiveButton(R.string.ok) { _, _ -> stopScan(); vm.cancelSession() }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+            return
+        }
+        val missing = s.missing
         if (missing == 0) {
             stopScan()
             vm.finishSession()

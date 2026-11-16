@@ -76,6 +76,40 @@ class ScanSessionSingleTest {
     }
 
     @Test
+    fun machineCodeCaseAndPadding_stillMarks() {
+        val tags = listOf(TagInfo(T1, "a-1039   ", A))
+        val s = ScanSession(Mode.SINGLE, tags, lockedArea = A, clock = clock)
+        s.addArea(A, MACHINES_A)
+
+        assertEquals(ScanEvent.Marked(A, "A-1039"), s.onEpc(T1))
+    }
+
+    @Test
+    fun lockedAreaNotLoaded_isAwaiting() {
+        val s = ScanSession(Mode.SINGLE, TAGS, lockedArea = null, clock = clock)
+        s.onEpc(T1)
+        assertTrue(s.awaitingAreas())
+        s.addArea(A, MACHINES_A)
+        assertFalse(s.awaitingAreas())
+
+        // After a restart the pending set is gone, but the locked area is still missing.
+        val r = ScanSession.restore(Mode.SINGLE, TAGS, A, emptyList(), emptyList(), clock)
+        assertTrue(r.awaitingAreas())
+    }
+
+    @Test
+    fun closed_ignoresReadsAndLateAreaLoads() {
+        val s = ScanSession(Mode.SINGLE, TAGS, lockedArea = null, clock = clock)
+        s.onEpc(T1)            // locks A, load pending
+        s.close()
+
+        assertEquals(ScanEvent.Ignored, s.addArea(A, MACHINES_A.take(1)))
+        assertTrue(s.areas.isEmpty())
+        assertEquals(ScanEvent.Ignored, s.onEpc(T3))
+        assertTrue(s.misplaced.isEmpty())
+    }
+
+    @Test
     fun unknownEpc_ignored() {
         val s = ScanSession(Mode.SINGLE, TAGS, lockedArea = null, clock = clock)
 

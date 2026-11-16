@@ -44,6 +44,8 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         val areas: List<AreaStatus> = emptyList(),
         val banner: String? = null,
         val info: String? = null,
+        /** An area's machine list is still loading; finishing now would hide its missing machines. */
+        val awaiting: Boolean = false,
     ) {
         val ready: Boolean get() = !loading && error == null
         val missing: Int get() = areas.sumOf { it.total - it.found }
@@ -98,9 +100,13 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val api = ApiClient(settings.apiBaseUrl)
                 val tags = withContext(Dispatchers.IO) { api.tags() }
-                val (id, s) = if (resume) {
-                    val rec = store.inProgress() ?: error("Không còn phiên đang dở")
-                    rec.id to ScanSession.restore(rec.mode, tags, rec.lockedArea, rec.areas, rec.misplaced)
+                // An open session always wins: Android may recreate this screen from its original
+                // "new session" intent after killing the process, and that must resume, not fail.
+                val open = store.inProgress()
+                val (id, s) = if (open != null) {
+                    open.id to ScanSession.restore(open.mode, tags, open.lockedArea, open.areas, open.misplaced)
+                } else if (resume) {
+                    error("Không còn phiên đang dở")
                 } else {
                     // Load the picked area before creating the session, so a network error leaves nothing behind.
                     val machines = area?.let { withContext(Dispatchers.IO) { api.machines(it) } }
@@ -112,7 +118,9 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                     sessionId = id
                     uiDirty = true
                     saveDirty = true
-                    _state.update { it.copy(loading = false, mode = s.mode, lockedArea = s.lockedArea, areas = s.areas) }
+                    _state.update {
+                        it.copy(loading = false, mode = s.mode, lockedArea = s.lockedArea, areas = s.areas, awaiting = s.awaitingAreas())
+                    }
                     loadPending()
                 }
                 startLoops()
@@ -166,6 +174,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             withContext(engine) {
                 loadingAreas.remove(area)
                 val s = session ?: return@withContext
+                if (closed) return@withContext
                 result.onSuccess {
                     _state.update { st -> st.copy(info = null) }
                     handle(s.addArea(area, it))
@@ -188,7 +197,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                 val s = session ?: continue
                 if (uiDirty) {
                     uiDirty = false
-                    _state.update { it.copy(lockedArea = s.lockedArea, areas = s.areas) }
+                    _state.update { it.copy(lockedArea = s.lockedArea, areas = s.areas, awaiting = s.awaitingAreas()) }
                 }
                 val now = System.currentTimeMillis()
                 if (saveDirty && now - lastSave >= SAVE_MS) saveNow()
@@ -222,7 +231,9 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
     // Engine thread.
     private fun complete() {
         val s = session ?: return
+        if (closed) return
         closed = true
+        s.close()
         val snap = snapshot(s)
         val id = sessionId
         _state.update { it.copy(lockedArea = s.lockedArea, areas = s.areas) }
@@ -237,6 +248,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             val s = session ?: return@execute
             if (closed) return@execute
             closed = true
+            s.close()
             val snap = snapshot(s)
             val id = sessionId
             appScope.launch {
@@ -248,8 +260,10 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelSession() {
         engineExecutor.execute {
-            if (session == null || closed) return@execute
+            val s = session ?: return@execute
+            if (closed) return@execute
             closed = true
+            s.close()
             val id = sessionId
             appScope.launch {
                 writeLock.withLock { store.cancel(id) }

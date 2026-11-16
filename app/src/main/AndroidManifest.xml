@@ -28,7 +28,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".ui.ScanActivity" />
+        <!-- Handle rotation in place: recreating would power-cycle the UHF module mid-scan -->
+        <activity
+            android:name=".ui.ScanActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden" />
         <activity android:name=".ui.HistoryActivity" />
         <activity android:name=".ui.SessionDetailActivity" />
         <activity

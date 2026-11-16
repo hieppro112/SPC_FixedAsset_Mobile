@@ -56,6 +56,7 @@
     <string name="cancel_session">HỦY</string>
     <string name="confirm_finish">Còn thiếu %1$d máy, kết thúc?</string>
     <string name="confirm_cancel">Hủy phiên này? Kết quả sẽ không được lưu.</string>
+    <string name="confirm_cancel_empty">Chưa quét được khu vực nào. Hủy phiên này?</string>
     <string name="completed">Hoàn thành: đã quét đủ máy</string>
     <string name="saved">Đã lưu kết quả</string>
     <string name="area_load_failed">Chưa tải được danh sách máy của %1$s, sẽ thử lại…</string>

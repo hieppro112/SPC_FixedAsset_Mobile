@@ -16,6 +16,7 @@ class RfidReader(context: Context) {
     private val main = Handler(Looper.getMainLooper())
 
     private var reader: RFIDWithUHFUART? = null
+    private var released = false
 
     val isReady: Boolean get() = reader != null
     val isScanning: Boolean get() = reader?.isInventorying == true
@@ -30,6 +31,11 @@ class RfidReader(context: Context) {
                 r
             }
             main.post {
+                if (released) {
+                    // The screen went away while the module was powering up: power it down again.
+                    result.onSuccess { it.free() }
+                    return@post
+                }
                 result.onSuccess { reader = it }
                 onResult(result.map { })
             }
@@ -52,6 +58,7 @@ class RfidReader(context: Context) {
     }
 
     fun release() {
+        released = true
         reader?.let {
             if (it.isInventorying) it.stopInventory()
             it.setInventoryCallback(null)
