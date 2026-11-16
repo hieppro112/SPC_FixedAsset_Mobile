@@ -18,7 +18,8 @@ class Settings(context: Context) {
         set(value) = prefs.edit { putInt(KEY_POWER, value.coerceIn(MIN_POWER, MAX_POWER)) }
 
     companion object {
-        const val MIN_POWER = 5
+        // Range from the Chainway UHF demo (arrayPower 1..30 dBm)
+        const val MIN_POWER = 1
         const val MAX_POWER = 30
         const val DEFAULT_POWER = 20
         private const val KEY_API = "api_base_url"

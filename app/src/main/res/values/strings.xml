@@ -1,3 +1,62 @@
 <resources>
     <string name="app_name">Kiểm tra RFID</string>
+
+    <!-- Common -->
+    <string name="retry">Thử lại</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Không</string>
+    <string name="loading">Đang tải…</string>
+    <string name="error_no_api">Chưa cấu hình địa chỉ API. Vào Cài đặt để nhập.</string>
+
+    <!-- Home -->
+    <string name="mode_single">1 khu vực</string>
+    <string name="mode_multi">Nhiều khu vực</string>
+    <string name="label_factory">Xưởng</string>
+    <string name="hint_search_area">Tìm khu vực…</string>
+    <string name="area_summary">%1$s · %2$d máy · %3$d đã gắn thẻ</string>
+    <string name="start_scan_free">Bắt đầu quét</string>
+    <string name="start_scan_free_hint">Hoặc bóp cò: thẻ đầu tiên sẽ chọn khu vực</string>
+    <string name="resume_title">Đang có phiên chưa kết thúc</string>
+    <string name="resume_single">1 khu vực · %1$s</string>
+    <string name="resume_single_unlocked">1 khu vực · chưa xác định</string>
+    <string name="resume_multi">Nhiều khu vực · %1$d khu vực</string>
+    <string name="resume">Tiếp tục phiên</string>
+    <string name="settings">Cài đặt</string>
+    <string name="history">Lịch sử</string>
+
+    <!-- Settings -->
+    <string name="label_api_url">Địa chỉ API</string>
+    <string name="hint_api_url">http://192.168.x.x:8080</string>
+    <string name="test_connection">Kiểm tra kết nối</string>
+    <string name="connection_ok">Kết nối OK</string>
+    <string name="connection_failed">Không kết nối được: %1$s</string>
+    <string name="label_power">Công suất đọc: %1$d dBm</string>
+    <string name="power_hint">Giảm công suất nếu máy đọc nhầm thẻ của khu vực bên cạnh.</string>
+    <string name="save">Lưu</string>
+
+    <!-- Scan -->
+    <string name="status_initializing">Đang khởi động đầu đọc RFID…</string>
+    <string name="status_ready">Sẵn sàng. Bóp cò để quét.</string>
+    <string name="status_scanning">ĐANG QUÉT (bóp cò để dừng)</string>
+    <string name="status_init_failed">Không khởi động được đầu đọc RFID: %1$s</string>
+    <string name="status_start_failed">Không bắt đầu quét được.</string>
+    <string name="start_scan">Quét</string>
+    <string name="stop_scan">Dừng</string>
+    <string name="title_waiting_area">Quét một thẻ để xác định khu vực</string>
+    <string name="title_multi">%1$d khu vực</string>
+    <string name="count">%1$d / %2$d</string>
+    <string name="area_header">%1$s · %2$s</string>
+    <string name="area_missing">thiếu %1$d</string>
+    <string name="area_done">Đủ</string>
+    <string name="state_scanned">đã quét</string>
+    <string name="state_not_scanned">chưa quét</string>
+    <string name="state_no_tag">chưa gắn thẻ</string>
+    <string name="misplaced_banner">Máy %1$s thuộc %2$s · %3$s, sai khu vực. Cần Finish khu vực hiện tại trước</string>
+    <string name="finish">FINISH</string>
+    <string name="cancel_session">HỦY</string>
+    <string name="confirm_finish">Còn thiếu %1$d máy, kết thúc?</string>
+    <string name="confirm_cancel">Hủy phiên này? Kết quả sẽ không được lưu.</string>
+    <string name="completed">Hoàn thành: đã quét đủ máy</string>
+    <string name="saved">Đã lưu kết quả</string>
+    <string name="area_load_failed">Chưa tải được danh sách máy của %1$s, sẽ thử lại…</string>
 </resources>
