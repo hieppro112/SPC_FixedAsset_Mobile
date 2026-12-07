@@ -130,11 +130,20 @@
             android:textColor="@color/text_primary" />
     </LinearLayout>
 
+    <!-- Floor plan of the area (about 40% of the height); gone when the area has no drawing -->
+    <com.example.fixedasset_v2.ui.FloorPlanView
+        android:id="@+id/floorPlan"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="4"
+        android:background="@color/white"
+        android:visibility="gone" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvAreas"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_weight="6"
         android:paddingHorizontal="8dp" />
 
     <LinearLayout

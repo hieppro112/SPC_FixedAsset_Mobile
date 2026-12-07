@@ -29,7 +29,8 @@ class ScanActivity : AppCompatActivity() {
     private lateinit var b: ActivityScanBinding
     private val vm: ScanViewModel by viewModels()
     private lateinit var reader: RfidReader
-    private val adapter = AreaListAdapter()
+    private lateinit var adapter: AreaListAdapter
+    private var shownLayouts: Map<AreaKey, AreaLayout>? = null
     private var tone: ToneGenerator? = null
     private var shownAreas: List<AreaStatus>? = null
     private var readerError: String? = null
@@ -42,11 +43,14 @@ class ScanActivity : AppCompatActivity() {
         applySystemBarPadding(b.root)
         overlay = LoadingOverlay(this)
 
-        b.rvAreas.layoutManager = LinearLayoutManager(this)
-        b.rvAreas.adapter = adapter
         tone = runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100) }.getOrNull()
 
         val mode = Mode.valueOf(intent.getStringExtra(EXTRA_MODE) ?: Mode.SINGLE.name)
+        // SINGLE: one big plan above the list. MULTI: each area's own plan inside its group.
+        // A resumed session's real mode comes from the store; render() keeps both in sync.
+        adapter = AreaListAdapter(showPlans = mode == Mode.MULTI)
+        b.rvAreas.layoutManager = LinearLayoutManager(this)
+        b.rvAreas.adapter = adapter
         val factory = intent.getStringExtra(EXTRA_FACTORY)
         val position = intent.getStringExtra(EXTRA_POSITION)
         val area = if (factory != null && position != null) AreaKey(factory, position) else null
@@ -109,10 +113,23 @@ class ScanActivity : AppCompatActivity() {
         b.btnFinish.isEnabled = s.ready && !s.awaiting
         b.btnCancel.isEnabled = s.ready
 
-        if (s.areas !== shownAreas) {
-            shownAreas = s.areas
-            adapter.submit(s.areas)
+        val multi = s.mode == Mode.MULTI
+        if (multi != adapter.showsPlans) {
+            // A resumed session's mode is only known once it has loaded.
+            adapter = AreaListAdapter(showPlans = multi)
+            b.rvAreas.adapter = adapter
+            shownAreas = null
         }
+        if (s.areas !== shownAreas || s.layouts !== shownLayouts) {
+            shownAreas = s.areas
+            shownLayouts = s.layouts
+            adapter.submit(s.areas, s.layouts)
+        }
+
+        // SINGLE: the locked area's plan above the list. MULTI: plans live in the list instead.
+        val plan = if (multi) null else s.lockedArea?.let { s.layouts[it] }
+        b.floorPlan.visibility = if (plan != null && s.error == null) View.VISIBLE else View.GONE
+        if (plan != null) b.floorPlan.show(plan, s.areas.firstOrNull { it.area == s.lockedArea }?.items.orEmpty())
     }
 
     private fun toggleScan() {

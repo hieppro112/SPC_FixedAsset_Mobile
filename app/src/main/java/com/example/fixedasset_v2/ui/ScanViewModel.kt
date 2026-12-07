@@ -1,6 +1,8 @@
 package com.example.fixedasset_v2.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fixedasset_v2.R
@@ -48,6 +50,10 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         val awaiting: Boolean = false,
         /** Finish/Cancel was confirmed and is being written; the screen closes when it is done. */
         val closing: Closing? = null,
+        /** Floor-plan pictures of the areas that have one. */
+        val layouts: Map<AreaKey, AreaLayout> = emptyMap(),
+        /** MULTI: the area of the latest scanned tag, whose picture is shown. */
+        val focusArea: AreaKey? = null,
     ) {
         val ready: Boolean get() = !loading && error == null && closing == null
         val missing: Int get() = areas.sumOf { it.total - it.found }
@@ -80,6 +86,11 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
     private var saveDirty = false
     private var lastSave = 0L
     private val loadingAreas = HashSet<AreaKey>()
+    private var focusArea: AreaKey? = null
+    private val layouts = HashMap<AreaKey, AreaLayout>()
+    private val loadingLayouts = HashSet<AreaKey>()
+    private val noLayout = HashSet<AreaKey>()
+    private val layoutRetryAt = HashMap<AreaKey, Long>()
 
     private var openArgs: Triple<Mode, AreaKey?, Boolean>? = null
     private var opening = false
@@ -151,7 +162,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
     private fun handle(e: ScanEvent) {
         when (e) {
             ScanEvent.Ignored -> return
-            is ScanEvent.Marked -> Unit
+            is ScanEvent.Marked -> focusArea = e.area
             is ScanEvent.Misplaced -> {
                 val m = e.tag
                 val text = getApplication<Application>().getString(
@@ -166,16 +177,19 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         saveDirty = true
     }
 
-    // Engine thread. Pending areas plus a locked area whose list never loaded (e.g. after a restart).
+    // Engine thread. Pending areas plus a locked area whose list never loaded (e.g. after a restart),
+    // and pictures that are missing or failed earlier.
     private fun loadPending() {
         val s = session ?: return
         s.retryNeedArea().forEach { loadArea(it) }
         val locked = s.lockedArea
         if (s.mode == Mode.SINGLE && locked != null && s.areas.none { it.area == locked }) loadArea(locked)
+        s.areas.forEach { loadLayout(it.area) }
     }
 
     // Engine thread.
     private fun loadArea(area: AreaKey) {
+        loadLayout(area) // in parallel with the machine list
         if (!loadingAreas.add(area)) return
         viewModelScope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { ApiClient(settings.apiBaseUrl).machines(area) } }
@@ -185,6 +199,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                 if (closed) return@withContext
                 result.onSuccess {
                     _state.update { st -> st.copy(info = null) }
+                    if (focusArea == null) focusArea = area
                     handle(s.addArea(area, it))
                     uiDirty = true
                     saveDirty = true
@@ -192,6 +207,44 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                     val text = getApplication<Application>().getString(
                         R.string.area_load_failed, "${area.factory} · ${area.positionAA}")
                     _state.update { st -> st.copy(info = text) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Engine thread. The picture is optional: on failure the list still works, and the picture is
+     * tried again later (backing off, so a dead locator server isn't hammered every 5 s).
+     */
+    private fun loadLayout(area: AreaKey) {
+        if (closed || area in layouts || area in noLayout || area in loadingLayouts) return
+        if (System.currentTimeMillis() < (layoutRetryAt[area] ?: 0L)) return
+        loadingLayouts.add(area)
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val api = ApiClient(settings.apiBaseUrl)
+                    api.layout(area)?.let { info ->
+                        val bytes = api.layoutImage(area)
+                        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+                        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                            ?: throw IllegalStateException("Ảnh khu vực không đọc được")
+                        AreaLayout(info, image)
+                    }
+                }
+            }
+            withContext(engine) {
+                loadingLayouts.remove(area)
+                result.onSuccess { layout ->
+                    if (layout == null) {
+                        noLayout.add(area)
+                    } else {
+                        layouts[area] = layout
+                        layoutRetryAt.remove(area)
+                        _state.update { it.copy(layouts = layouts.toMap()) }
+                    }
+                }.onFailure {
+                    layoutRetryAt[area] = System.currentTimeMillis() + LAYOUT_RETRY_MS
                 }
             }
         }
@@ -205,7 +258,9 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
                 val s = session ?: continue
                 if (uiDirty) {
                     uiDirty = false
-                    _state.update { it.copy(lockedArea = s.lockedArea, areas = s.areas, awaiting = s.awaitingAreas()) }
+                    _state.update {
+                        it.copy(lockedArea = s.lockedArea, areas = s.areas, awaiting = s.awaitingAreas(), focusArea = focusArea)
+                    }
                 }
                 val now = System.currentTimeMillis()
                 if (saveDirty && now - lastSave >= SAVE_MS) saveNow()
@@ -293,6 +348,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         const val REFRESH_MS = 200L
         const val SAVE_MS = 1000L
         const val RETRY_MS = 5000L
+        const val LAYOUT_RETRY_MS = 30_000L
 
         // Saves must outlive the screen (back button, process going to background).
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

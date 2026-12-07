@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floor plan of one area inside the multi-area list, right under the area's header -->
+<com.example.fixedasset_v2.ui.FloorPlanView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/floorPlan"
+    android:layout_width="match_parent"
+    android:layout_height="240dp"
+    android:background="@color/white" />

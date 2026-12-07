@@ -6,33 +6,54 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.example.fixedasset_v2.R
 import com.example.fixedasset_v2.databinding.ItemAreaHeaderBinding
+import com.example.fixedasset_v2.databinding.ItemAreaPlanBinding
 import com.example.fixedasset_v2.databinding.ItemMachineBinding
 import com.example.fixedasset_v2.session.AreaKey
 import com.example.fixedasset_v2.session.AreaStatus
 import com.example.fixedasset_v2.session.ItemState
 import com.example.fixedasset_v2.session.ItemStatus
 
-/** Collapsible per-area tables: one header row per area, missing machines first. */
-class AreaListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+/**
+ * Collapsible per-area tables: one header row per area, missing machines first. With
+ * [showPlans] (multi-area mode) an expanded area also shows its own floor plan under the header.
+ */
+class AreaListAdapter(private val showPlans: Boolean = false) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    private sealed interface Row
-    private data class Header(val area: AreaStatus, val collapsed: Boolean) : Row
-    private data class Item(val item: ItemStatus) : Row
+    val showsPlans: Boolean get() = showPlans
+
+    private sealed interface Row { val id: Long }
+    private data class Header(val area: AreaStatus, val collapsed: Boolean) : Row {
+        override val id: Long get() = stableId("h", area.area)
+    }
+    private data class Plan(val area: AreaStatus, val layout: AreaLayout) : Row {
+        override val id: Long get() = stableId("p", area.area)
+    }
+    private data class Item(val area: AreaKey, val item: ItemStatus) : Row {
+        override val id: Long get() = stableId("i", area, item.machine.machineCode)
+    }
 
     private var areas: List<AreaStatus> = emptyList()
+    private var layouts: Map<AreaKey, AreaLayout> = emptyMap()
     private val collapsed = HashSet<AreaKey>()
     private var rows: List<Row> = emptyList()
 
-    fun submit(newAreas: List<AreaStatus>) {
+    init {
+        // Same id → same view on refresh, so a plan keeps its zoom and its flash isn't cut short.
+        setHasStableIds(true)
+    }
+
+    fun submit(newAreas: List<AreaStatus>, newLayouts: Map<AreaKey, AreaLayout> = emptyMap()) {
         areas = newAreas
+        layouts = newLayouts
         rebuild()
     }
 
     private fun rebuild() {
         rows = areas.flatMap { a ->
             val header = Header(a, a.area in collapsed)
-            if (header.collapsed) listOf(header)
-            else listOf(header) + a.items.sortedBy { it.state == ItemState.SCANNED }.map { Item(it) }
+            if (header.collapsed) return@flatMap listOf(header)
+            val plan = layouts[a.area]?.takeIf { showPlans }?.let { Plan(a, it) }
+            listOfNotNull(header, plan) + a.items.sortedBy { it.state == ItemState.SCANNED }.map { Item(a.area, it) }
         }
         // Lists are small (an area has at most ~120 machines); a full refresh keeps this simple.
         notifyDataSetChanged()
@@ -40,20 +61,32 @@ class AreaListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     override fun getItemCount() = rows.size
 
-    override fun getItemViewType(position: Int) = if (rows[position] is Header) TYPE_HEADER else TYPE_ITEM
+    override fun getItemId(position: Int) = rows[position].id
+
+    override fun getItemViewType(position: Int) = when (rows[position]) {
+        is Header -> TYPE_HEADER
+        is Plan -> TYPE_PLAN
+        is Item -> TYPE_ITEM
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inf = LayoutInflater.from(parent.context)
-        return if (viewType == TYPE_HEADER) HeaderVH(ItemAreaHeaderBinding.inflate(inf, parent, false))
-        else ItemVH(ItemMachineBinding.inflate(inf, parent, false))
+        return when (viewType) {
+            TYPE_HEADER -> HeaderVH(ItemAreaHeaderBinding.inflate(inf, parent, false))
+            TYPE_PLAN -> PlanVH(ItemAreaPlanBinding.inflate(inf, parent, false))
+            else -> ItemVH(ItemMachineBinding.inflate(inf, parent, false))
+        }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = rows[position]) {
             is Header -> (holder as HeaderVH).bind(row)
+            is Plan -> (holder as PlanVH).b.floorPlan.show(row.layout, row.area.items)
             is Item -> (holder as ItemVH).bind(row.item)
         }
     }
+
+    private class PlanVH(val b: ItemAreaPlanBinding) : RecyclerView.ViewHolder(b.root)
 
     private inner class HeaderVH(val b: ItemAreaHeaderBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(h: Header) {
@@ -97,5 +130,8 @@ class AreaListAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private companion object {
         const val TYPE_HEADER = 0
         const val TYPE_ITEM = 1
+        const val TYPE_PLAN = 2
+
+        fun stableId(vararg parts: Any): Long = parts.joinToString("\u0000").hashCode().toLong()
     }
 }
