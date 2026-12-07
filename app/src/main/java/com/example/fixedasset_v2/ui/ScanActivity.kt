@@ -33,12 +33,14 @@ class ScanActivity : AppCompatActivity() {
     private var tone: ToneGenerator? = null
     private var shownAreas: List<AreaStatus>? = null
     private var readerError: String? = null
+    private lateinit var overlay: LoadingOverlay
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityScanBinding.inflate(layoutInflater)
         setContentView(b.root)
         applySystemBarPadding(b.root)
+        overlay = LoadingOverlay(this)
 
         b.rvAreas.layoutManager = LinearLayoutManager(this)
         b.rvAreas.adapter = adapter
@@ -73,7 +75,13 @@ class ScanActivity : AppCompatActivity() {
     }
 
     private fun render(s: ScanViewModel.UiState) {
-        b.progress.visibility = if (s.loading) View.VISIBLE else View.GONE
+        when {
+            s.closing == ScanViewModel.Closing.SAVING -> overlay.show(R.string.saving)
+            s.closing == ScanViewModel.Closing.CANCELLING -> overlay.show(R.string.cancelling)
+            s.loading -> overlay.show(R.string.loading_session)
+            else -> overlay.hide()
+        }
+        b.groupAwaiting.visibility = if (s.awaiting && s.info == null && s.ready) View.VISIBLE else View.GONE
         b.groupError.visibility = if (s.error != null) View.VISIBLE else View.GONE
         b.tvError.text = s.error
         b.tvBanner.visibility = if (s.banner != null) View.VISIBLE else View.GONE
@@ -95,6 +103,7 @@ class ScanActivity : AppCompatActivity() {
             reader.isScanning -> getString(R.string.status_scanning)
             else -> getString(R.string.status_ready)
         }
+        b.progressReader.visibility = if (readerError == null && !reader.isReady) View.VISIBLE else View.GONE
         b.btnScan.isEnabled = reader.isReady && s.ready
         b.btnScan.setText(if (reader.isScanning) R.string.stop_scan else R.string.start_scan)
         b.btnFinish.isEnabled = s.ready && !s.awaiting
@@ -112,8 +121,11 @@ class ScanActivity : AppCompatActivity() {
 
     private fun startScan() {
         if (!reader.isReady || !vm.state.value.ready) return
-        if (!reader.start { vm.onEpc(it) }) {
-            Toast.makeText(this, R.string.status_start_failed, Toast.LENGTH_SHORT).show()
+        // The button flips to "Dừng" at once; the module starts in the background.
+        reader.start({ vm.onEpc(it) }) { ok ->
+            if (isDestroyed) return@start
+            if (!ok) Toast.makeText(this, R.string.status_start_failed, Toast.LENGTH_SHORT).show()
+            render(vm.state.value)
         }
         render(vm.state.value)
     }

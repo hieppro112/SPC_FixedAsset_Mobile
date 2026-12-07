@@ -20,6 +20,7 @@ import com.example.fixedasset_v2.store.AppDatabase
 import com.example.fixedasset_v2.store.SessionRecord
 import com.example.fixedasset_v2.store.SessionStatus
 import com.example.fixedasset_v2.store.SessionStore
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Date
 
@@ -28,28 +29,45 @@ class HistoryActivity : AppCompatActivity() {
     private lateinit var b: ActivityHistoryBinding
     private lateinit var store: SessionStore
     private lateinit var csv: CsvExport
+    private lateinit var overlay: LoadingOverlay
     private val adapter = HistoryAdapter()
+    private var loaded = false
+    private var exporting = false
+    private var loadJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityHistoryBinding.inflate(layoutInflater)
         setContentView(b.root)
         applySystemBarPadding(b.root)
+        overlay = LoadingOverlay(this)
         store = SessionStore(AppDatabase.get(this))
-        csv = CsvExport(this)
+        csv = CsvExport(this) { busy ->
+            exporting = busy
+            if (busy) overlay.show(R.string.exporting) else overlay.hide()
+        }
 
         b.rvHistory.layoutManager = LinearLayoutManager(this)
         b.rvHistory.adapter = adapter
+        b.btnExportAll.isEnabled = false
         b.btnExportAll.setOnClickListener { csv.export { store.history() } }
     }
 
     override fun onResume() {
         super.onResume()
-        lifecycleScope.launch {
-            val list = store.history()
-            adapter.submit(list)
-            b.tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-            b.btnExportAll.isEnabled = list.isNotEmpty()
+        if (loadJob?.isActive == true) return
+        // Only the first load blocks the screen; coming back from a detail refreshes quietly.
+        if (!loaded) overlay.show(R.string.loading_history)
+        loadJob = lifecycleScope.launch {
+            try {
+                val list = store.history()
+                loaded = true
+                adapter.submit(list)
+                b.tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+                b.btnExportAll.isEnabled = list.isNotEmpty()
+            } finally {
+                if (!exporting) overlay.hide()
+            }
         }
     }
 

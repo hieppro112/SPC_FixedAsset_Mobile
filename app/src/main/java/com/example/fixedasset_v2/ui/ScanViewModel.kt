@@ -46,10 +46,14 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         val info: String? = null,
         /** An area's machine list is still loading; finishing now would hide its missing machines. */
         val awaiting: Boolean = false,
+        /** Finish/Cancel was confirmed and is being written; the screen closes when it is done. */
+        val closing: Closing? = null,
     ) {
-        val ready: Boolean get() = !loading && error == null
+        val ready: Boolean get() = !loading && error == null && closing == null
         val missing: Int get() = areas.sumOf { it.total - it.found }
     }
+
+    enum class Closing { SAVING, CANCELLING }
 
     sealed interface Effect {
         data object Beep : Effect
@@ -98,20 +102,24 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(loading = true, error = null, mode = mode, lockedArea = area) }
         viewModelScope.launch {
             try {
-                val api = ApiClient(settings.apiBaseUrl)
-                val tags = withContext(Dispatchers.IO) { api.tags() }
-                // An open session always wins: Android may recreate this screen from its original
-                // "new session" intent after killing the process, and that must resume, not fail.
-                val open = store.inProgress()
-                val (id, s) = if (open != null) {
-                    open.id to ScanSession.restore(open.mode, tags, open.lockedArea, open.areas, open.misplaced)
-                } else if (resume) {
-                    error("Không còn phiên đang dở")
-                } else {
-                    // Load the picked area before creating the session, so a network error leaves nothing behind.
-                    val machines = area?.let { withContext(Dispatchers.IO) { api.machines(it) } }
-                    val id = store.start(mode, area)
-                    id to ScanSession(mode, tags, area).also { s -> if (area != null) s.addArea(area, machines!!) }
+                // Off the main thread: indexing every tag and restoring a saved session is real work
+                // on the C72, and doing it on the main thread froze the loading spinner.
+                val (id, s) = withContext(Dispatchers.Default) {
+                    val api = ApiClient(settings.apiBaseUrl)
+                    val tags = withContext(Dispatchers.IO) { api.tags() }
+                    // An open session always wins: Android may recreate this screen from its original
+                    // "new session" intent after killing the process, and that must resume, not fail.
+                    val open = store.inProgress()
+                    if (open != null) {
+                        open.id to ScanSession.restore(open.mode, tags, open.lockedArea, open.areas, open.misplaced)
+                    } else if (resume) {
+                        error("Không còn phiên đang dở")
+                    } else {
+                        // Load the picked area before creating the session, so a network error leaves nothing behind.
+                        val machines = area?.let { withContext(Dispatchers.IO) { api.machines(it) } }
+                        val id = store.start(mode, area)
+                        id to ScanSession(mode, tags, area).also { s -> if (area != null) s.addArea(area, machines!!) }
+                    }
                 }
                 withContext(engine) {
                     session = s
@@ -236,7 +244,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         s.close()
         val snap = snapshot(s)
         val id = sessionId
-        _state.update { it.copy(lockedArea = s.lockedArea, areas = s.areas) }
+        _state.update { it.copy(lockedArea = s.lockedArea, areas = s.areas, closing = Closing.SAVING) }
         appScope.launch {
             writeLock.withLock { store.finish(id, snap) }
             _effects.trySend(Effect.Done(id, completed = true))
@@ -251,6 +259,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             s.close()
             val snap = snapshot(s)
             val id = sessionId
+            _state.update { it.copy(closing = Closing.SAVING) }
             appScope.launch {
                 writeLock.withLock { store.finish(id, snap) }
                 _effects.trySend(Effect.Done(id, snap.isComplete()))
@@ -265,6 +274,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             closed = true
             s.close()
             val id = sessionId
+            _state.update { it.copy(closing = Closing.CANCELLING) }
             appScope.launch {
                 writeLock.withLock { store.cancel(id) }
                 _effects.trySend(Effect.Cancelled)

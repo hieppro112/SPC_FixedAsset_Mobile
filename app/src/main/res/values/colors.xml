@@ -23,4 +23,7 @@
     <color name="status_missing_bg">#FFF3E0</color>
     <color name="status_unknown">#616161</color>
     <color name="status_unknown_bg">#EEEEEE</color>
+
+    <!-- Dims the screen behind the loading card -->
+    <color name="overlay_scrim">#66000000</color>
 </resources>

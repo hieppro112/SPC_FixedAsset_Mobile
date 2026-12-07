@@ -1,6 +1,7 @@
 package com.example.fixedasset_v2.ui
 
 import android.os.Bundle
+import android.view.View
 import android.widget.SeekBar
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -54,13 +55,21 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun testConnection() {
         val url = b.etApiUrl.text.toString()
-        b.tvTestResult.setText(R.string.loading)
+        // Up to 10 s when the server can't be reached: show it's working and block repeat taps.
+        b.btnTest.isEnabled = false
+        b.progressTest.visibility = View.VISIBLE
+        b.tvTestResult.setText(R.string.testing_connection)
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { ApiClient(url).ping() } }
-            b.tvTestResult.text = result.fold(
-                { ok -> if (ok) getString(R.string.connection_ok) else getString(R.string.connection_failed, "ping") },
-                { getString(R.string.connection_failed, it.message ?: it.javaClass.simpleName) },
-            )
+            try {
+                val result = withContext(Dispatchers.IO) { runCatching { ApiClient(url).ping() } }
+                b.tvTestResult.text = result.fold(
+                    { ok -> if (ok) getString(R.string.connection_ok) else getString(R.string.connection_failed, "ping") },
+                    { getString(R.string.connection_failed, it.message ?: it.javaClass.simpleName) },
+                )
+            } finally {
+                b.btnTest.isEnabled = true
+                b.progressTest.visibility = View.GONE
+            }
         }
     }
 }

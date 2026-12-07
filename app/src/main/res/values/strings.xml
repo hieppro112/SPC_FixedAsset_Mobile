@@ -8,6 +8,18 @@
     <string name="loading">Đang tải…</string>
     <string name="error_no_api">Chưa cấu hình địa chỉ API. Vào Cài đặt để nhập.</string>
 
+    <!-- Loading -->
+    <string name="loading_session">Đang tải dữ liệu khu vực…</string>
+    <string name="loading_factories">Đang tải danh sách xưởng…</string>
+    <string name="loading_areas">Đang tải danh sách khu vực…</string>
+    <string name="loading_history">Đang tải lịch sử…</string>
+    <string name="loading_detail">Đang tải phiên…</string>
+    <string name="loading_machines">Đang tải danh sách máy…</string>
+    <string name="saving">Đang lưu kết quả…</string>
+    <string name="cancelling">Đang hủy phiên…</string>
+    <string name="exporting">Đang xuất CSV…</string>
+    <string name="testing_connection">Đang kiểm tra kết nối…</string>
+
     <!-- Home -->
     <string name="mode_single">1 khu vực</string>
     <string name="mode_multi">Nhiều khu vực</string>

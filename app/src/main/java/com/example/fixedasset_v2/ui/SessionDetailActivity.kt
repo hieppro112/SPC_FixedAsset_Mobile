@@ -26,16 +26,24 @@ class SessionDetailActivity : AppCompatActivity() {
         b = ActivitySessionDetailBinding.inflate(layoutInflater)
         setContentView(b.root)
         applySystemBarPadding(b.root)
+        val overlay = LoadingOverlay(this)
         store = SessionStore(AppDatabase.get(this))
-        csv = CsvExport(this)
+        csv = CsvExport(this) { busy -> if (busy) overlay.show(R.string.exporting) else overlay.hide() }
         b.rvAreas.layoutManager = LinearLayoutManager(this)
         b.rvAreas.adapter = adapter
 
         val id = intent.getLongExtra(EXTRA_ID, -1)
+        b.btnExport.isEnabled = false
         b.btnExport.setOnClickListener { csv.export { listOfNotNull(store.get(id)) } }
 
+        overlay.show(R.string.loading_detail)
         lifecycleScope.launch {
-            val r = store.get(id) ?: return@launch finish()
+            val r = try {
+                store.get(id)
+            } finally {
+                overlay.hide()
+            } ?: return@launch finish()
+            b.btnExport.isEnabled = true
             b.tvTitle.text = getString(R.string.detail_title, r.id, HistoryActivity.areasLabel(this@SessionDetailActivity, r))
             b.tvSub.text = getString(R.string.history_row_sub, r.found, r.total,
                 HistoryActivity.statusLabel(this@SessionDetailActivity, r.status),

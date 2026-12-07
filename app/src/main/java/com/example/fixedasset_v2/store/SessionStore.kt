@@ -9,6 +9,8 @@ import com.example.fixedasset_v2.session.Machine
 import com.example.fixedasset_v2.session.MisplacedTag
 import com.example.fixedasset_v2.session.Mode
 import com.example.fixedasset_v2.session.ScanSession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class SessionRecord(
     val id: Long,
@@ -48,7 +50,9 @@ class SessionStore(
         writeContents(id, session)
     }
 
-    suspend fun inProgress(): SessionRecord? = dao.inProgress()?.let { load(it) }
+    // Reads run Room off the main thread, but turning rows into objects (load) runs on the
+    // caller's thread: keep that off the main thread too, history can hold thousands of rows.
+    suspend fun inProgress(): SessionRecord? = withContext(Dispatchers.Default) { dao.inProgress()?.let { load(it) } }
 
     suspend fun finish(id: Long, session: ScanSession) = db.withTransaction {
         session.lockedArea?.let { dao.updateLock(id, it.factory, it.positionAA) }
@@ -59,9 +63,9 @@ class SessionStore(
 
     suspend fun cancel(id: Long) = dao.deleteSession(id)
 
-    suspend fun history(): List<SessionRecord> = dao.finished().map { load(it) }
+    suspend fun history(): List<SessionRecord> = withContext(Dispatchers.Default) { dao.finished().map { load(it) } }
 
-    suspend fun get(id: Long): SessionRecord? = dao.session(id)?.let { load(it) }
+    suspend fun get(id: Long): SessionRecord? = withContext(Dispatchers.Default) { dao.session(id)?.let { load(it) } }
 
     private suspend fun writeContents(id: Long, s: ScanSession) {
         val areas = s.areas

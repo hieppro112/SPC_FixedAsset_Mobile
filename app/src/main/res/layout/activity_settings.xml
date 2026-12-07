@@ -32,6 +32,15 @@
             android:layout_height="wrap_content"
             android:text="@string/test_connection" />
 
+        <ProgressBar
+            android:id="@+id/progressTest"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginStart="12dp"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/brand"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/tvTestResult"
             android:layout_width="0dp"

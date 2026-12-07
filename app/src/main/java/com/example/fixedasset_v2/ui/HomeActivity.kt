@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
@@ -24,6 +25,7 @@ import com.example.fixedasset_v2.session.Mode
 import com.example.fixedasset_v2.store.AppDatabase
 import com.example.fixedasset_v2.store.SessionStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -37,6 +39,9 @@ class HomeActivity : AppCompatActivity() {
     private var factories: List<String> = emptyList()
     private var areas: List<AreaSummary> = emptyList()
     private var hasOpenSession = false
+    private var loads = 0
+    private var factoriesJob: Job? = null
+    private var areasJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,7 +64,7 @@ class HomeActivity : AppCompatActivity() {
         b.btnResume.setOnClickListener { ScanActivity.resume(this) }
         b.btnSettings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         b.btnHistory.setOnClickListener { startActivity(Intent(this, HistoryActivity::class.java)) }
-        b.btnRetry.setOnClickListener { refresh() }
+        b.btnRetry.setOnClickListener { retry() }
         showModeViews()
     }
 
@@ -95,8 +100,13 @@ class HomeActivity : AppCompatActivity() {
                 showError(getString(R.string.error_no_api))
                 return@launch
             }
-            if (factories.isEmpty()) loadFactories()
+            if (factories.isEmpty() && factoriesJob?.isActive != true) loadFactories()
         }
+    }
+
+    private fun retry() {
+        val pos = b.spFactory.selectedItemPosition
+        if (factories.isEmpty() || pos !in factories.indices) refresh() else loadAreas(factories[pos])
     }
 
     private fun showError(text: String?) {
@@ -104,29 +114,45 @@ class HomeActivity : AppCompatActivity() {
         b.tvError.text = text
     }
 
+    /** Counts running loads; the spinner row stays up until the last one ends. */
+    private fun busy(delta: Int, @StringRes text: Int = 0) {
+        loads += delta
+        if (text != 0) b.tvLoading.setText(text)
+        b.groupLoading.visibility = if (loads > 0) View.VISIBLE else View.GONE
+        b.btnRetry.isEnabled = loads == 0
+    }
+
     private fun loadFactories() {
         showError(null)
-        b.progress.visibility = View.VISIBLE
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { ApiClient(settings.apiBaseUrl).factories() } }
-            b.progress.visibility = View.GONE
-            result.onSuccess {
-                factories = it
-                b.spFactory.adapter = ArrayAdapter(this@HomeActivity, android.R.layout.simple_spinner_dropdown_item, it)
-            }.onFailure { showError(it.message) }
+        busy(+1, R.string.loading_factories)
+        factoriesJob = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { runCatching { ApiClient(settings.apiBaseUrl).factories() } }
+                result.onSuccess {
+                    factories = it
+                    b.spFactory.adapter = ArrayAdapter(this@HomeActivity, android.R.layout.simple_spinner_dropdown_item, it)
+                }.onFailure { showError(it.message) }
+            } finally {
+                busy(-1)
+            }
         }
     }
 
     private fun loadAreas(factory: String) {
         showError(null)
-        b.progress.visibility = View.VISIBLE
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { ApiClient(settings.apiBaseUrl).areas(factory) } }
-            b.progress.visibility = View.GONE
-            result.onSuccess {
-                areas = it
-                filterAreas()
-            }.onFailure { showError(it.message) }
+        // A newer pick wins: drop the old request so its late answer can't replace this one.
+        areasJob?.cancel()
+        busy(+1, R.string.loading_areas)
+        areasJob = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { runCatching { ApiClient(settings.apiBaseUrl).areas(factory) } }
+                result.onSuccess {
+                    areas = it
+                    filterAreas()
+                }.onFailure { showError(it.message) }
+            } finally {
+                busy(-1)
+            }
         }
     }
 
